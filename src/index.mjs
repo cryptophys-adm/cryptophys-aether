@@ -34,7 +34,7 @@ import { storeWeightingReport, weightingReports } from "./weighting.mjs";
 import { storeExecutionReport } from "./execution.mjs";
 import { storeModelReport } from "./model.mjs";
 import { aetherOverview, aetherSync, historyList } from "./reader.mjs";
-import { storeFacts, syncAmendments, runCouncil, COUNCIL_HOUR_UTC, omegaPolicy, lensPolicy } from "./doctrine.mjs";
+import { storeFacts, syncAmendments, runCouncil, COUNCIL_HOUR_UTC, omegaPolicy, lensPolicy, requestOwnerAmendment } from "./doctrine.mjs";
 import { storeLensReport } from "./lens.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -60,6 +60,8 @@ export class KnowledgeIngress extends WorkerEntrypoint {
   // pulled hourly beside omegaPolicy, and its daily lens report (weights, scores, floors; never a price).
   async lensPolicy() { return lensPolicy(this.env); }
   async ingestLensReport(report) { return storeLensReport(this.env.AETHER_DB, report); }
+  /** Owner-requested constitutional amendment for OWNER_RAISED_FACTS only; stops at pending_owner, both steps audited. */
+  async requestOwnerAmendment(input) { return requestOwnerAmendment(this.env, input); }
 }
 
 /**

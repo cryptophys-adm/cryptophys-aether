@@ -122,7 +122,7 @@
         {
           "name": "KnowledgeIngress",
           "kind": "rpc",
-          "methods": ["ingestCards", "canonInfo", "learnedPack", "omegaPolicy", "ingestWeightingReport", "ingestDoctrineFacts", "ingestExecutionReport", "ingestModelReport", "lensPolicy", "ingestLensReport"],
+          "methods": ["ingestCards", "canonInfo", "learnedPack", "omegaPolicy", "ingestWeightingReport", "ingestDoctrineFacts", "ingestExecutionReport", "ingestModelReport", "lensPolicy", "ingestLensReport", "requestOwnerAmendment"],
           "callers": [
             { "service": "xauusd-ai-trading-assistant", "binding": "AETHER" }
           ]
@@ -167,7 +167,7 @@
             "database_name": "aether-knowledge",
             "provisioned_by": "wrangler automatic resource provisioning (no database_id in wrangler.jsonc)",
             "schema": "runtime (CREATE TABLE IF NOT EXISTS in src/)",
-            "tables": ["aether_meta", "ai_usage", "canon_vectors", "correction_conversions", "council_proposals", "council_sessions", "decision_cards", "doctrine_applied", "doctrine_facts", "execution_reports", "ingest_log", "knowledge_items", "lens_reports", "model_reports", "weighting_reports", "weighting_reports_tf"]
+            "tables": ["aether_meta", "ai_usage", "canon_vectors", "correction_conversions", "council_proposals", "council_sessions", "decision_cards", "doctrine_applied", "doctrine_facts", "execution_reports", "ingest_log", "knowledge_items", "lens_reports", "model_reports", "owner_amendment_requests", "weighting_reports", "weighting_reports_tf"]
           }
         ],
         "vectorize": [

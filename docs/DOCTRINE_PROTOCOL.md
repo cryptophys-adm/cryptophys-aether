@@ -110,6 +110,10 @@ auto mati". xauusd builds the witness (MZ1); Aether holds its doctrine.
   it. A report never raises it: a drift of `parity.mizan_before_parity` (`OWNER_RAISED_FACTS`) is refused, with a
   warning.
 - **Timing.** Until xauusd reports the eight facts, both rules read `unreported`, so this lands with MZ1.
+- **Owner-requested path.** `KnowledgeIngress.requestOwnerAmendment` accepts `OWNER_RAISED_FACTS` only on an
+  owner-authenticated request from xauusd, raises `amend_constitution` via `consensus.propose` and stops at
+  `pending_owner` until the owner's Cerebrum click executes it; both the request (`owner_amendment_requests`) and the
+  kernel proposal (`council_proposals`, `reports.publish`) are audited.
 
 ## Switches
 

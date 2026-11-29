@@ -355,6 +355,22 @@ export const DOCTRINE_SCHEMA_SQL = Object.freeze([
     created_at TEXT NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS idx_council_proposals_rule ON council_proposals(rule_id, created_at)",
+  `CREATE TABLE IF NOT EXISTS owner_amendment_requests (
+    request_id TEXT PRIMARY KEY,
+    fact TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    requested_value_json TEXT NOT NULL,
+    previous_value_json TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    actor_sub TEXT NOT NULL,
+    reason TEXT,
+    status TEXT NOT NULL,
+    proposal_id TEXT,
+    detail TEXT,
+    requested_at TEXT NOT NULL,
+    proposed_at TEXT
+  )`,
+  "CREATE INDEX IF NOT EXISTS idx_owner_amendment_requests_fact ON owner_amendment_requests(fact, requested_at)",
   "CREATE TABLE IF NOT EXISTS aether_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)"
 ]);
 let ready = false;
@@ -535,7 +551,7 @@ export async function runCouncil(env, { now = Date.now() } = {}) {
 /** The doctrine for the overview: in force, retired, the last session, the facts' freshness. Never throws. */
 export async function doctrineView(env, { now = Date.now() } = {}) {
   const db = env.AETHER_DB;
-  let applied = [], session = null, latest = null, recent = [];
+  let applied = [], session = null, latest = null, recent = [], ownerRequests = [];
   if (db) {
     try { applied = await appliedAmendments(db); } catch { applied = []; }
     try {
@@ -544,15 +560,130 @@ export async function doctrineView(env, { now = Date.now() } = {}) {
     } catch { session = null; }
     try { latest = (await factsPair(db, { now })).latest; } catch { latest = null; }
     try { recent = ((await db.prepare("SELECT session_id, rule_id, action, values_json, proposal_id, status, detail, created_at FROM council_proposals ORDER BY created_at DESC LIMIT 20").all()).results || []).map((r) => ({ ...r, values: parse(r.values_json, {}), values_json: undefined })); } catch { recent = []; }
+    try { ownerRequests = (await db.prepare("SELECT request_id, fact, rule_id, requested_value_json, previous_value_json, status, proposal_id, detail, requested_at, proposed_at FROM owner_amendment_requests ORDER BY requested_at DESC LIMIT 10").all()).results || []; } catch { ownerRequests = []; }
   }
   return {
     version: CANON.doctrine?.version ?? null, audited: CANON.doctrine?.audited ?? null,
     rules: effectiveDoctrine(applied),
     retired: (CANON.doctrine?.retired || []).map((r) => ({ id: r.id, retired: r.retired, superseded_by: r.superseded_by, reason: r.reason })),
     applied: applied.slice(-20).reverse(),
-    council: { agent: COUNCIL_AGENT, schedule_utc: `daily ${String(COUNCIL_HOUR_UTC).padStart(2, "0")}:52`, mode: ["off", "observe", "propose"].includes(String(env.KNOWLEDGE_COUNCIL ?? "").trim()) ? String(env.KNOWLEDGE_COUNCIL).trim() : "propose", last_session: session, proposals: recent },
+    council: { agent: COUNCIL_AGENT, schedule_utc: `daily ${String(COUNCIL_HOUR_UTC).padStart(2, "0")}:52`, mode: ["off", "observe", "propose"].includes(String(env.KNOWLEDGE_COUNCIL ?? "").trim()) ? String(env.KNOWLEDGE_COUNCIL).trim() : "propose", last_session: session, proposals: recent, ...(ownerRequests.length ? { owner_requests: ownerRequests } : {}) },
     facts: latest ? { received_at: latest.received_at, measured_at: latest.measured_at, seats: Object.fromEntries(Object.entries(latest.seats || {}).map(([k, s]) => [k, { version_id: s.version_id ?? null, facts: Object.keys(s.facts || {}).length }])) } : null
   };
+}
+
+/**
+ * Pure: builds an `amend_constitution` proposal for a fact in `OWNER_RAISED_FACTS` on the owner's explicit
+ * request. Never alters other facts and never returns an auto-executing proposal.
+ */
+export function ownerAmendmentProposal({ rules, fact, value, actor, actorSub, reason = null, session, canon = CANON }) {
+  if (typeof fact !== "string" || !OWNER_RAISED_FACTS.includes(fact)) return { ok: false, error: "not_owner_raised_fact" };
+  const cleanActor = typeof actor === "string" ? actor.trim().slice(0, 120) : "";
+  const cleanSub = typeof actorSub === "string" ? actorSub.trim().slice(0, 128) : "";
+  if (!cleanActor || !cleanSub) return { ok: false, error: "owner_identity_required" };
+  const rule = (rules || []).find((r) => (r.anchors || []).some((a) => a.fact === fact));
+  if (!rule) return { ok: false, error: "rule_not_found" };
+  const anchor = rule.anchors.find((a) => a.fact === fact);
+  if (anchor.format === "bool" && typeof value !== "boolean") return { ok: false, error: "invalid_value" };
+  if (anchor.format === "num" && !isNum(value)) return { ok: false, error: "invalid_value" };
+  if (anchor.format === "text" && (typeof value !== "string" || !value.trim())) return { ok: false, error: "invalid_value" };
+  if (sameValue(anchor.value, value)) return { ok: true, status: "already_in_force", rule: rule.id, fact, value };
+  const cleanReason = typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 200) : null;
+  return {
+    ok: true,
+    status: "ready",
+    rule: rule.id,
+    fact,
+    value,
+    previous: anchor.value,
+    proposal: {
+      action: "amend_constitution",
+      target: rule.id.replaceAll("_", "-"),
+      params: {
+        rule: rule.id,
+        values: { [fact]: value },
+        previous: { [fact]: anchor.value },
+        canon: canonShort(canon),
+        session,
+        seats: { owner: "request", aether: "agree" },
+        owner_requested: true,
+        actor: cleanActor,
+        ...(cleanReason ? { reason: cleanReason } : {})
+      }
+    }
+  };
+}
+
+/**
+ * RPC: raises an owner-requested `amend_constitution` proposal for `OWNER_RAISED_FACTS` and stops at
+ * `pending_owner` until the owner's Cerebrum click executes it. Both the owner request and the kernel proposal
+ * step are audited in D1 (`owner_amendment_requests`, `council_proposals`) and reported via `reports.publish`.
+ */
+export async function requestOwnerAmendment(env, { fact, value, actor, actorSub, reason = null } = {}, { now = Date.now() } = {}) {
+  const db = env?.AETHER_DB;
+  if (!db) return { ok: false, error: "unavailable" };
+  await ensureSchema(db);
+  const rules = effectiveDoctrine(await appliedAmendments(db));
+  const session = sessionIdAt(now);
+  const built = ownerAmendmentProposal({ rules, fact, value, actor, actorSub, reason, session });
+  if (!built.ok) return { ok: false, error: built.error };
+  if (built.status === "already_in_force") return { ok: true, status: "already_in_force", rule: built.rule, fact: built.fact, value: built.value };
+
+  const at = new Date(now).toISOString();
+  const suffix = typeof crypto?.randomUUID === "function" ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+  const requestId = `oar_${at.replace(/[-:.TZ]/g, "").slice(0, 14)}_${suffix}`;
+  const cleanActor = String(actor).trim().slice(0, 120);
+  const cleanSub = String(actorSub).trim().slice(0, 128);
+  const cleanReason = typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 200) : null;
+  const reqJson = JSON.stringify(value);
+  const prevJson = JSON.stringify(built.previous);
+  const valuesJson = JSON.stringify(built.proposal.params.values);
+
+  // Step 1: persist audit record for the owner request before calling the kernel.
+  await db.prepare(
+    "INSERT INTO owner_amendment_requests (request_id, fact, rule_id, requested_value_json, previous_value_json, actor, actor_sub, reason, status, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?)"
+  ).bind(requestId, fact, built.rule, reqJson, prevJson, cleanActor, cleanSub, cleanReason, at).run();
+
+  const recent = await db.prepare(
+    "SELECT proposal_id, status FROM council_proposals WHERE rule_id = ? AND values_json = ? AND created_at >= ? AND status NOT IN ('failed', 'unavailable', 'executed') ORDER BY created_at DESC LIMIT 1"
+  ).bind(built.rule, valuesJson, new Date(now - PROPOSAL_COOLDOWN_MS).toISOString()).first();
+  if (recent) {
+    const detail = `proposed within 7 days (${recent.status})`;
+    await db.prepare("UPDATE owner_amendment_requests SET status = 'skipped', proposal_id = ?, detail = ? WHERE request_id = ?").bind(recent.proposal_id ?? null, detail, requestId).run();
+    return { ok: true, status: "skipped", request_id: requestId, rule: built.rule, fact, action: "amend_constitution", proposal_id: recent.proposal_id ?? null, detail };
+  }
+
+  // Step 2: propose to Cerebrum consensus and stop at pending_owner (never execute here).
+  const r = await syscall(env, "consensus.propose", built.proposal);
+  const proposalId = r?.result?.proposal?.proposal_id ?? null;
+  const status = r?.outcome === "succeeded" ? String(r.result?.proposal?.status ?? "pending_owner") : String(r?.outcome ?? "failed");
+  const detail = r?.outcome === "succeeded" ? null : String(r?.reason ?? "").slice(0, 200);
+
+  await db.prepare(
+    "UPDATE owner_amendment_requests SET status = ?, proposal_id = ?, detail = ?, proposed_at = ? WHERE request_id = ?"
+  ).bind(status, proposalId, detail, at, requestId).run();
+  await db.prepare(
+    "INSERT INTO council_proposals (session_id, rule_id, action, values_json, proposal_id, status, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(session, built.rule, "amend_constitution", valuesJson, proposalId, status, detail, at).run();
+
+  await syscall(env, "reports.publish", {
+    kind: "knowledge_audit",
+    severity: "info",
+    subject: `Owner requested constitutional amendment for ${fact}: ${status}`,
+    ai_status: "deterministic",
+    body: {
+      advisory: "Owner-requested constitutional amendment; stops at pending_owner until Cerebrum click.",
+      request_id: requestId,
+      rule: built.rule,
+      fact,
+      requested_value: value,
+      previous_value: built.previous,
+      proposal_id: proposalId,
+      status
+    }
+  });
+
+  return { ok: r?.outcome === "succeeded", request_id: requestId, rule: built.rule, fact, action: "amend_constitution", proposal_id: proposalId, status, detail };
 }
 
 // ---------------------------------------------------------------- Omega's policy (B-12, issue #227)
