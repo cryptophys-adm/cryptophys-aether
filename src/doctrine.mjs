@@ -83,6 +83,18 @@ export const MIZAN_BOUNDS = Object.freeze({
   "mizan.score_window": { kind: "integer", min: 50, max: 200 },
   "mizan.min_readings": { kind: "integer", min: 20, max: 100 }
 });
+/**
+ * ADR-0021 Self-Improvement Protocol validator gates, mirrored from platform
+ * control-plane-shared/src/doctrine.ts (validator.*): floors are the owner's starting values so a
+ * tuning can only make the validator stricter, never looser.
+ */
+export const VALIDATOR_BOUNDS = Object.freeze({
+  "validator.min_sim_samples": { kind: "integer", min: 100, max: 1000 },
+  "validator.min_sim_samples_per_mode": { kind: "integer", min: 50, max: 500 },
+  "validator.min_oos_pf": { kind: "number", min: 1.2, max: 3 },
+  "validator.min_wf_windows_positive": { kind: "integer", min: 3, max: 4 },
+  "validator.sensitivity_pct": { kind: "integer", min: 20, max: 50 }
+});
 
 export const DOCTRINE_BOUNDS = Object.freeze({
   "decision.trading_mode": { kind: "text", in: ["scalp", "intraday", "swing"] },
@@ -137,7 +149,9 @@ export const DOCTRINE_BOUNDS = Object.freeze({
   ...LENS_BOUNDS,
   // The Mizan Oracle witness (canon rule mizan_witness, AE2): 4 per-mode weights and 3 score facts, the platform's PF2
   // bounds (canonical main 695b8b5).
-  ...MIZAN_BOUNDS
+  ...MIZAN_BOUNDS,
+  // ADR-0021 deterministic validator gates (xauusd#716 Q5, owner approval 2026-11-30).
+  ...VALIDATOR_BOUNDS
 });
 
 const WITNESS_WORD = Object.freeze({

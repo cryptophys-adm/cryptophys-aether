@@ -777,6 +777,41 @@
       ],
       "source": "xauusd docs/RFC_INDICATOR_ADOPTION.md (MZ1) and docs/SSOT.md, the witness group probe_mizan_witness; owner 2026-11-23, relayed by the coordinator: \"Setuju ketiganya\" (this rule; s17 and s20 no longer evidence only; it votes before any outcome score), \"Versi netral\" (the Markov and dollar dials neutral), \"Council naik, auto mati\" (the council raises the weight within 0 to 0.04; it drops to 0 below 45%); platform control-plane-shared/src/doctrine.ts, the mizan.* bounds (PF2)",
       "since": "2026-11-25"
+    },
+    {
+      "id": "validator_gates",
+      "class": "operational",
+      "rule": "Every candidate strategy passes an independent deterministic validator with zero model calls: at least 100 simulated fills (50 per mode), out-of-sample profit factor at least 1.2, at least 3 of 4 walk-forward windows positive, and no collapse under a 20% parameter shift.",
+      "template": "Every candidate strategy passes an independent deterministic validator with zero model calls: at least {validator.min_sim_samples} simulated fills ({validator.min_sim_samples_per_mode} per mode), out-of-sample profit factor at least {validator.min_oos_pf}, at least {validator.min_wf_windows_positive} of 4 walk-forward windows positive, and no collapse under a {validator.sensitivity_pct}% parameter shift.",
+      "anchors": [
+        {
+          "fact": "validator.min_sim_samples",
+          "value": 100,
+          "format": "num"
+        },
+        {
+          "fact": "validator.min_sim_samples_per_mode",
+          "value": 50,
+          "format": "num"
+        },
+        {
+          "fact": "validator.min_oos_pf",
+          "value": 1.2,
+          "format": "num"
+        },
+        {
+          "fact": "validator.min_wf_windows_positive",
+          "value": 3,
+          "format": "num"
+        },
+        {
+          "fact": "validator.sensitivity_pct",
+          "value": 20,
+          "format": "num"
+        }
+      ],
+      "source": "platform architecture/adr/0021-self-improvement-protocol.md and control-plane-shared/src/doctrine.ts validator.* bounds; owner approval 2026-11-30 on xauusd#716 (D7)",
+      "since": "2026-11-30"
     }
   ],
   "retired": [
