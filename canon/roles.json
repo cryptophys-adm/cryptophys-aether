@@ -4,7 +4,11 @@
     "repository": "cryptophys-adm/xauusd-ai-trading-assistant",
     "file": "src/indicator-manifests.mjs",
     "manifest_version": "cryptophys.indicator-manifest.v1",
-    "imported_on": "2026-11-07"
+    "imported_on": "2026-11-30",
+    "also": [
+      "src/macro-room.mjs",
+      "src/agent-inventory.mjs"
+    ]
   },
   "agents": [
     {
@@ -54,13 +58,11 @@
       "family": "structure",
       "reads": "Prophet R38, funnel_table",
       "reference": "pine_ssot",
-      "rooms": [
-        "M15",
-        "H1",
-        "H4",
-        "D1"
-      ],
-      "computed": true
+      "rooms": [],
+      "computed": true,
+      "dismantled": {
+        "on": "2026-11-11"
+      }
     },
     {
       "id": "prophet",
@@ -204,13 +206,11 @@
       "family": "price action",
       "reads": "GMI v12.70, hud_tdm section 3",
       "reference": "none",
-      "rooms": [
-        "M15",
-        "H1",
-        "H4",
-        "D1"
-      ],
-      "computed": true
+      "rooms": [],
+      "computed": true,
+      "dismantled": {
+        "on": "2026-11-11"
+      }
     },
     {
       "id": "playbook_execution",
@@ -219,13 +219,11 @@
       "family": "execution",
       "reads": "GMI v12.70, hud_tdm section 4",
       "reference": "none",
-      "rooms": [
-        "M15",
-        "H1",
-        "H4",
-        "D1"
-      ],
-      "computed": true
+      "rooms": [],
+      "computed": true,
+      "dismantled": {
+        "on": "2026-11-11"
+      }
     },
     {
       "id": "decision_matrix",
@@ -249,13 +247,11 @@
       "family": "execution",
       "reads": "GMI v12.70, hud_tdm section 6",
       "reference": "pine_candidate",
-      "rooms": [
-        "M15",
-        "H1",
-        "H4",
-        "D1"
-      ],
-      "computed": true
+      "rooms": [],
+      "computed": true,
+      "dismantled": {
+        "on": "2026-11-11"
+      }
     },
     {
       "id": "supertrend",
@@ -342,12 +338,11 @@
       "family": "higher timeframe",
       "reads": "the next higher room's conclusion",
       "reference": "none",
-      "rooms": [
-        "M15",
-        "H1",
-        "H4"
-      ],
-      "computed": true
+      "rooms": [],
+      "computed": true,
+      "dismantled": {
+        "on": "2026-11-09"
+      }
     },
     {
       "id": "news",
@@ -360,7 +355,9 @@
         "M15",
         "H1",
         "H4",
-        "D1"
+        "D1",
+        "MACRO",
+        "NEWS_DAILY"
       ],
       "computed": true
     },
@@ -395,6 +392,21 @@
       "computed": true
     },
     {
+      "id": "projection",
+      "kind": "desk",
+      "name": "Projection Agent",
+      "family": "projection",
+      "reads": "Fibonacci, the probability cone, trendlines and the chart patterns of the room's chart",
+      "reference": "none",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "computed": true
+    },
+    {
       "id": "moderator",
       "kind": "moderator",
       "name": "Moderator",
@@ -405,7 +417,98 @@
         "M15",
         "H1",
         "H4",
-        "D1"
+        "D1",
+        "MACRO",
+        "NEWS_DAILY"
+      ],
+      "computed": true
+    },
+    {
+      "id": "calendar",
+      "kind": "desk",
+      "name": "Calendar Agent",
+      "family": "macro",
+      "reads": "the scheduled US events: the projected effect of each on gold by fixed rules, and the headlines after a release",
+      "reference": "none",
+      "rooms": [
+        "MACRO"
+      ],
+      "computed": true
+    },
+    {
+      "id": "dollar",
+      "kind": "desk",
+      "name": "Dollar Analyst",
+      "family": "macro",
+      "reads": "the US Dollar Index: its recent move and how tightly it has moved against gold",
+      "reference": "none",
+      "rooms": [
+        "MACRO"
+      ],
+      "computed": true
+    },
+    {
+      "id": "rates",
+      "kind": "desk",
+      "name": "Rates Analyst",
+      "family": "macro",
+      "reads": "the US 10-year yield: its recent move and what it means for the cost of holding gold",
+      "reference": "none",
+      "rooms": [
+        "MACRO"
+      ],
+      "computed": true
+    },
+    {
+      "id": "silver",
+      "kind": "desk",
+      "name": "Metals Analyst",
+      "family": "macro",
+      "reads": "silver: whether it confirms or contradicts gold's move",
+      "reference": "none",
+      "rooms": [
+        "MACRO"
+      ],
+      "computed": true
+    },
+    {
+      "id": "oil",
+      "kind": "desk",
+      "name": "Oil Analyst",
+      "family": "macro",
+      "reads": "WTI crude oil and the geopolitical headlines: oil as the channel through which supply shocks and conflict feed inflation and safe-haven demand",
+      "reference": "none",
+      "rooms": [
+        "MACRO"
+      ],
+      "computed": true
+    },
+    {
+      "id": "correlation",
+      "kind": "desk",
+      "name": "Correlation Analyst",
+      "family": "macro",
+      "reads": "whether the usual links between gold, the dollar, yields, silver and oil hold now or have broken",
+      "reference": "none",
+      "rooms": [
+        "MACRO"
+      ],
+      "computed": true
+    },
+    {
+      "id": "system",
+      "kind": "system",
+      "name": "System",
+      "family": "system",
+      "reads": "room briefs and status rows (no model)",
+      "reference": "none",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1",
+        "MACRO",
+        "NEWS_DAILY"
       ],
       "computed": true
     }

@@ -47,7 +47,16 @@ test("doctrine v2 (audit 2026-11-11): classes, anchors, templates that render th
 
 test("roles and definitions: every room agent has a role; the yardsticks are fixed", () => {
   const agents = CANON.roles.agents;
-  for (const id of ["prophet", "decision_matrix", "grid_bot_protocol", "supertrend", "order_blocks", "h1", "htf", "news", "technical", "risk", "moderator"]) assert.ok(agents.some((a) => a.id === id), id);
+  for (const id of [
+    "prophet", "decision_matrix", "grid_bot_protocol", "supertrend", "order_blocks",
+    "h1", "htf", "news", "technical", "risk", "projection", "moderator",
+    "calendar", "dollar", "rates", "silver", "oil", "correlation", "system"
+  ]) assert.ok(agents.some((a) => a.id === id), id);
+  for (const id of ["r37_funnel", "gabfx_price_action", "playbook_execution", "grid_bot_protocol", "htf"]) {
+    const entry = agents.find((a) => a.id === id);
+    assert.deepEqual(entry.rooms, [], `${id} has no active rooms`);
+    assert.ok(entry.dismantled?.on, `${id} records dismantled date`);
+  }
   assert.equal(CANON.definitions.outcome_scoring.horizon_candles, 4);
   assert.equal(CANON.definitions.shadow_promotion.alpha, 0.05);
   assert.equal(CANON.definitions.parity.consecutive_matches, 24);
