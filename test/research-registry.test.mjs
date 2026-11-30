@@ -8,6 +8,7 @@ import {
   retireCandidate,
   listResearchRegistry
 } from "../src/research-registry.mjs";
+import { aetherOverview } from "../src/reader.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -65,4 +66,8 @@ test("Q5b: append-only research registry preserves full history across PASS -> F
   assert.deepEqual(reg.history.map((h) => h.state), ["approved", "rejected", "retired"]);
   assert.equal(reg.latest.length, 1);
   assert.equal(reg.latest[0].state, "retired");
+
+  const overview = await aetherOverview({ AETHER_DB: db });
+  assert.equal(overview.research_registry.latest.length, 1);
+  assert.equal(overview.research_registry.latest[0].state, "retired");
 });

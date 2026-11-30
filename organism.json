@@ -122,7 +122,7 @@
         {
           "name": "KnowledgeIngress",
           "kind": "rpc",
-          "methods": ["ingestCards", "canonInfo", "learnedPack", "omegaPolicy", "ingestWeightingReport", "ingestDoctrineFacts", "ingestExecutionReport", "ingestModelReport", "lensPolicy", "ingestLensReport", "requestOwnerAmendment"],
+          "methods": ["ingestCards", "canonInfo", "learnedPack", "omegaPolicy", "ingestWeightingReport", "ingestDoctrineFacts", "ingestExecutionReport", "ingestModelReport", "lensPolicy", "ingestLensReport", "requestOwnerAmendment", "ingestResearchReport"],
           "callers": [
             { "service": "xauusd-ai-trading-assistant", "binding": "AETHER" }
           ]
