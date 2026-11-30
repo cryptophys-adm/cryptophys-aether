@@ -149,10 +149,10 @@ test("runCuration proposes through the kernel, never twice, records refusals, an
   assert.match(String(denied.curator.stopped), /^denied/, "a denial is final for the run");
   assert.ok(denied.curator.carried >= 1, "the denied candidates are not dropped: the next daily run draws them again");
   assert.equal(await curationCarried({ AETHER_DB: fresh }), false, "after a denial nothing is retried in the next hour (rule 6)");
-  assert.deepEqual({ ...KERNEL_PROPOSE_QUOTA }, { per_hour: 6, per_day: 20 }, "the kernel's quota, mirrored");
+  assert.deepEqual({ ...KERNEL_PROPOSE_QUOTA }, { per_hour: null, per_day: null }, "the kernel's learning mandate removes hourly and daily proposal caps");
 });
 
-test("owner 2026-11-14: every candidate is proposed (beyond the old 3 a run), paced to the kernel's quota, the rest carried to the next hour", async () => {
+test("owner 2026-11-14: every eligible candidate is proposed in one run without client-side quota throttling", async () => {
   resetSchemaCacheForTests(); resetKnowledgeSchemaCacheForTests();
   const db = d1();
   const checks = ["calibration_talk", "data_scope", "natural_language"];
@@ -164,16 +164,11 @@ test("owner 2026-11-14: every candidate is proposed (beyond the old 3 a run), pa
   const env = { AETHER_DB: db, AGENTS: k };
   const first = await runCuration(env, { now: NOW });
   assert.equal(first.candidates.curator, 9);
-  assert.deepEqual([first.curator.proposed, first.curator.carried, first.curator.stopped], [KERNEL_PROPOSE_QUOTA.per_hour, 3, null], "6 proposed (the kernel's hourly quota, not 3), 3 carried");
-  assert.equal(await curationCarried(env), true, "the next hour runs again");
-  const sameHour = await runCuration(env, { now: NOW + 10 * 60_000 });
-  assert.deepEqual([sameHour.curator.proposed, sameHour.curator.carried], [0, 3], "within the hour the quota is spent: carried, no denial asked for");
-  assert.equal(k.proposals.length, 6);
-  // At the next :52 the kernel's one-hour window (real time) can still hold the first six: no call is risked.
-  assert.equal((await runCuration(env, { now: NOW + 3_600_000 })).curator.carried, 3);
-  const next = await runCuration(env, { now: NOW + 2 * 3_600_000 });
-  assert.deepEqual([next.curator.proposed, next.curator.carried, next.curator.skipped], [3, 0, 6], "once the window has passed, the rest is proposed");
+  assert.deepEqual([first.curator.proposed, first.curator.carried, first.curator.stopped], [9, 0, null], "all nine proposed in one run");
   assert.equal(await curationCarried(env), false);
+  const second = await runCuration(env, { now: NOW + 10 * 60_000 });
+  assert.deepEqual([second.curator.proposed, second.curator.carried, second.curator.skipped], [0, 0, 9]);
+  assert.equal(k.proposals.length, 9);
   assert.equal(new Set(k.proposals.map((p) => p.item_id)).size, 9, "all nine proposed, none twice, none dropped");
 });
 

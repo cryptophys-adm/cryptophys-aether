@@ -120,8 +120,8 @@ export async function embedPendingCards(env, { now = Date.now(), clock = Date.no
 export async function indexStatus(env) {
   const db = env.AETHER_DB;
   await ensureIndexSchema(db);
-  const canonSha = await meta(db, "canon_indexed_sha");
+  const [canonSha, expectedSha] = await Promise.all([meta(db, "canon_indexed_sha"), effectiveSha(db)]);
   const canonVectors = Number((await db.prepare("SELECT COUNT(*) AS n FROM canon_vectors").first())?.n) || 0;
   const pending = Number((await db.prepare("SELECT COUNT(*) AS n FROM decision_cards WHERE embedded_at IS NULL OR embedded_at < updated_at").first())?.n) || 0;
-  return { canon: { indexed: canonSha === CANON.content_sha256, vectors: canonVectors }, market: { pending_cards: pending } };
+  return { canon: { indexed: canonSha === expectedSha, vectors: canonVectors }, market: { pending_cards: pending } };
 }

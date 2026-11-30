@@ -10,6 +10,7 @@ import { complianceFindings, missesOf, runDigest, COMPLIANCE_WARN_PER_100 } from
 import { ingestCards, resetSchemaCacheForTests } from "../src/store.mjs";
 import { INDEXES, parseWranglerJson } from "../scripts/ensure-vectorize.mjs";
 import { CANON } from "../src/canon.generated.mjs";
+import { syncAmendments, resetDoctrineSchemaCacheForTests, canonShort } from "../src/doctrine.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -144,6 +145,44 @@ test("syncCanon embeds the canon once per version and is a no-op after; missing 
   assert.equal((await syncCanon({ AETHER_DB: e.AETHER_DB }, { now: NOW })).status, "unavailable");
   const bad = env({ AI: { run: async () => ({ data: [] }) } });
   assert.equal((await syncCanon(bad, { now: NOW })).status, "model_refused", "a wrong model answer indexes nothing");
+});
+
+test("indexStatus checks effectiveSha so active doctrine amendments report indexed correctly", async () => {
+  resetDoctrineSchemaCacheForTests();
+  const e = env({
+    AGENTS: {
+      async syscall(_agent, cap) {
+        if (cap !== "doctrine.status") return { outcome: "denied" };
+        return {
+          outcome: "succeeded",
+          result: {
+            amendments: [{
+              amendment_id: "cns_00000001-0000-4000-8000-000000000000",
+              rule: "engine_thresholds",
+              action: "amend_doctrine",
+              values: { "decision.quorum_min_intraday": 0.55 },
+              previous: { "decision.quorum_min_intraday": 0.5 },
+              canon: canonShort(),
+              session: "kc_20261108-0152",
+              executed_by: "owner",
+              executed_at: new Date(NOW).toISOString()
+            }]
+          }
+        };
+      }
+    }
+  });
+  assert.equal((await syncCanon(e, { now: NOW })).status, "indexed");
+  assert.equal((await indexStatus(e)).canon.indexed, true);
+
+  const synced = await syncAmendments(e, { now: NOW + 60_000 });
+  assert.equal(synced.applied, 1);
+  assert.equal((await indexStatus(e)).canon.indexed, false, "un-reindexed amended canon is not indexed yet");
+
+  const reindexed = await syncCanon(e, { now: NOW + 120_000 });
+  assert.equal(reindexed.status, "indexed");
+  assert.equal((await indexStatus(e)).canon.indexed, true, "re-indexed amended canon matches effectiveSha");
+  assert.equal((await syncCanon(e, { now: NOW + 180_000 })).status, "current");
 });
 
 test("cards are embedded into aether-market once, and again after an update; the text has no levels", async () => {
