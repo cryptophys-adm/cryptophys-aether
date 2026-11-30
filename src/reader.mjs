@@ -14,6 +14,7 @@ import { latestModelReport, modelSummary } from "./model.mjs";
 import { latestLensReport } from "./lens.mjs";
 import { complianceFindings, COMPLIANCE_WARN_PER_100 } from "./guardian.mjs";
 import { doctrineView, effectiveSha } from "./doctrine.mjs";
+import { listResearchRegistry } from "./research-registry.mjs";
 
 const DAY_MS = 86_400_000;
 const safe = async (fn, fallback = null) => { try { return await fn(); } catch { return fallback; } };
@@ -209,6 +210,7 @@ export async function aetherOverview(env, { now = Date.now() } = {}) {
     model: db ? await safe(async () => modelSummary(await latestModelReport(db)), null) : null,
     // Positioning & Liquidity analyst report: latest accepted report and receipt time.
     lens: db ? await safe(() => latestLensReport(db), null) : null,
+    research_registry: db ? await safe(() => listResearchRegistry(db, { limit: 50 }), { history: [], latest: [] }) : { history: [], latest: [] },
     doctrine,
     progress: {
       curation: db ? await safe(() => curationProgressOf(db, { now }), null) : null,

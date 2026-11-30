@@ -36,6 +36,7 @@ import { storeModelReport } from "./model.mjs";
 import { aetherOverview, aetherSync, historyList } from "./reader.mjs";
 import { storeFacts, syncAmendments, runCouncil, COUNCIL_HOUR_UTC, omegaPolicy, lensPolicy, requestOwnerAmendment } from "./doctrine.mjs";
 import { storeLensReport } from "./lens.mjs";
+import { recordResearchReport } from "./research-registry.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const canonInfo = () => ({ version: CANON.version, content_sha256: CANON.content_sha256, files: CANON.files, kb_version: CANON.indicator.kb_version, kb_content_sha256: CANON.indicator.kb_content_sha256 });
@@ -62,6 +63,8 @@ export class KnowledgeIngress extends WorkerEntrypoint {
   async ingestLensReport(report) { return storeLensReport(this.env.AETHER_DB, report); }
   /** Owner-requested constitutional amendment for OWNER_RAISED_FACTS only; stops at pending_owner, both steps audited. */
   async requestOwnerAmendment(input) { return requestOwnerAmendment(this.env, input); }
+  /** ADR-0021 validated research report (cryptophys.research-report.v1): append-only, never a price. */
+  async ingestResearchReport(report) { return recordResearchReport(this.env.AETHER_DB, report); }
 }
 
 /**
