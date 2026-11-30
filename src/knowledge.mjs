@@ -20,13 +20,12 @@ export const PACK_VERSION = "cryptophys.learned-pack.v1";
 export const CURATOR = "aether-curator";
 export const CALIBRATOR = "aether-calibrator";
 /**
- * The platform kernel's own quota for knowledge.propose, per agent (cryptophys-cloud-platform:
- * control-plane-shared/src/capabilities.ts max_per_hour 6; ai-kernel/src/knowledge.ts KNOWLEDGE_MAX_PER_DAY 20).
- * Mirrored, not Aether's cap: Aether has no proposal limit of its own (owner 2026-11-14: "learning tidak boleh
- * dibatasi siapa pun, itu adalah mandat tertinggi"; until then it stopped at 3 a run). It paces to the kernel's
- * quota so that no proposal is denied, and carries the rest to the next hour (curationCarried); nothing is dropped.
+ * The platform kernel's quota for knowledge.propose (cryptophys-cloud-platform: control-plane-shared/src/capabilities.ts
+ * and ai-kernel/src/knowledge.ts removed both max_per_hour and KNOWLEDGE_MAX_PER_DAY under the learning mandate,
+ * owner 2026-11-14: "learning tidak boleh dibatasi siapa pun, itu adalah mandat tertinggi"). Uncapped (null) here so
+ * Aether proposes every eligible candidate in one run; if a cap is ever configured again, remaining items carry.
  */
-export const KERNEL_PROPOSE_QUOTA = Object.freeze({ per_hour: 6, per_day: 20 });
+export const KERNEL_PROPOSE_QUOTA = Object.freeze({ per_hour: null, per_day: null });
 /** A rejected item is not proposed again for this long. */
 export const REJECTED_COOLDOWN_MS = 14 * 86_400_000;
 
@@ -370,15 +369,21 @@ async function mayPropose(db, itemId, now) {
 }
 
 /**
- * How many more proposals the kernel accepts from `agentId` now (its hourly and daily quota, as Aether recorded
- * them). The hour is inclusive (>=): the kernel counts in real time, so a proposal made at the previous :52 may
- * still be inside its window at this :52; Aether then waits one more hour rather than ask for a denial.
+ * How many more proposals the kernel accepts from `agentId` now. When both caps in KERNEL_PROPOSE_QUOTA are null
+ * (the platform's uncapped learning mandate), returns Infinity with no client-side throttle.
  */
 async function kernelRoom(db, agentId, now) {
+  const caps = [];
   // Only proposals count (an owner note from src/corrections.mjs is stored, not proposed).
-  const hour = await db.prepare("SELECT COUNT(*) AS n FROM knowledge_items WHERE agent_id = ? AND proposal_id IS NOT NULL AND created_at >= ?").bind(agentId, new Date(now - 3_600_000).toISOString()).first();
-  const day = await db.prepare("SELECT COUNT(*) AS n FROM knowledge_items WHERE agent_id = ? AND proposal_id IS NOT NULL AND created_at >= ?").bind(agentId, new Date(now).toISOString().slice(0, 10) + "T00:00:00.000Z").first();
-  return Math.max(0, Math.min(KERNEL_PROPOSE_QUOTA.per_hour - (Number(hour?.n) || 0), KERNEL_PROPOSE_QUOTA.per_day - (Number(day?.n) || 0)));
+  if (KERNEL_PROPOSE_QUOTA.per_hour != null) {
+    const hour = await db.prepare("SELECT COUNT(*) AS n FROM knowledge_items WHERE agent_id = ? AND proposal_id IS NOT NULL AND created_at >= ?").bind(agentId, new Date(now - 3_600_000).toISOString()).first();
+    caps.push(KERNEL_PROPOSE_QUOTA.per_hour - (Number(hour?.n) || 0));
+  }
+  if (KERNEL_PROPOSE_QUOTA.per_day != null) {
+    const day = await db.prepare("SELECT COUNT(*) AS n FROM knowledge_items WHERE agent_id = ? AND proposal_id IS NOT NULL AND created_at >= ?").bind(agentId, new Date(now).toISOString().slice(0, 10) + "T00:00:00.000Z").first();
+    caps.push(KERNEL_PROPOSE_QUOTA.per_day - (Number(day?.n) || 0));
+  }
+  return caps.length ? Math.max(0, Math.min(...caps)) : Infinity;
 }
 
 /**
