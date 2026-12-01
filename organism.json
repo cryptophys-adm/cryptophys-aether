@@ -158,6 +158,7 @@
       },
       "code_defaults": {
         "KNOWLEDGE_AUTO_SHADOW": "on",
+        "OWNER_ACCESS_SUB": "",
         "OWNER_CORRECTIONS_PACK": "on"
       },
       "storage": {
