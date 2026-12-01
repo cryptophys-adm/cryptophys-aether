@@ -426,8 +426,12 @@ export async function appliedAmendments(db) {
 
 /** sha256 hex of the doctrine in force (the canon, plus the amendments applied to it). */
 export async function effectiveSha(db, canon = CANON) {
-  const applied = db ? await appliedAmendments(db).catch(() => []) : [];
-  const live = applied.filter((a) => a.canon === canonShort(canon)).map((a) => a.amendment_id);
+  return effectiveShaOf(db ? await appliedAmendments(db).catch(() => []) : [], canon);
+}
+
+/** Pure but async: effectiveSha from an already-read list of applied amendments. */
+export async function effectiveShaOf(applied = [], canon = CANON) {
+  const live = (applied || []).filter((a) => a.canon === canonShort(canon)).map((a) => a.amendment_id);
   if (!live.length) return canon.content_sha256;
   const data = new TextEncoder().encode(`${canon.content_sha256}|${live.join(",")}`);
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -577,7 +581,11 @@ export async function doctrineView(env, { now = Date.now() } = {}) {
     try { ownerRequests = (await db.prepare("SELECT request_id, fact, rule_id, requested_value_json, previous_value_json, status, proposal_id, detail, requested_at, proposed_at FROM owner_amendment_requests ORDER BY requested_at DESC LIMIT 10").all()).results || []; } catch { ownerRequests = []; }
   }
   return {
+    // `version` is the canon's doctrine format, fixed until a canon PR; `effective_sha` is the marker that moves with
+    // every executed amendment (the same value as the omega and lens packs' doctrine_sha). Readers that cache or compare
+    // the doctrine in force key on effective_sha, never on version (xauusd F2, 2026-12-01).
     version: CANON.doctrine?.version ?? null, audited: CANON.doctrine?.audited ?? null,
+    effective_sha: await effectiveShaOf(applied).catch(() => CANON.content_sha256),
     rules: effectiveDoctrine(applied),
     retired: (CANON.doctrine?.retired || []).map((r) => ({ id: r.id, retired: r.retired, superseded_by: r.superseded_by, reason: r.reason })),
     applied: applied.slice(-20).reverse(),

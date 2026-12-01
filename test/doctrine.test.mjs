@@ -160,6 +160,9 @@ test("runCouncil: proposes to Cerebrum, applies only what Cerebrum executed, re-
   assert.equal(rule.amended.action, "amend_doctrine");
   assert.equal(view.council.last_session.proposals[0].status, "executed");
   assert.notEqual(await effectiveSha(db), CANON.content_sha256, "the index re-embeds the doctrine in force");
+  // The overview's doctrine carries the marker that moves with the amendment (A4); version stays the canon's format.
+  assert.equal(view.effective_sha, await effectiveSha(db));
+  assert.equal(view.version, CANON.doctrine.version);
   // The next session: in sync with the amended doctrine, and the same amendment is never proposed twice.
   const again = await runCouncil(env, { now: NOW + 24 * H - 10 * 60_000 });
   assert.equal(again.facts, false, "the facts are older than 3 hours by then");
@@ -448,4 +451,16 @@ test("consensus.status denied (not granted yet): no change to any row or the coo
   assert.deepEqual([boom.status, boom.updated], ["failed", 0]);
   assert.equal(await db2.prepare("SELECT value FROM aether_meta WHERE key = 'council_status_backoff_until'").first(), null);
   assert.equal((await syncProposalStatuses({}, db2, { now: NOW })).status, "unavailable", "no kernel binding");
+});
+
+test("A4: doctrineView's effective_sha is the canon's sha with no amendment, and the overview carries it", async () => {
+  const db = d1();
+  const view = await doctrineView({ AETHER_DB: db }, { now: NOW });
+  assert.equal(view.effective_sha, CANON.content_sha256);
+  assert.equal(view.effective_sha, await effectiveSha(db));
+  const { aetherOverview } = await import("../src/reader.mjs");
+  const overview = await aetherOverview({ AETHER_DB: db }, { now: NOW });
+  assert.equal(overview.doctrine.effective_sha, CANON.content_sha256);
+  // Without a database the view still names the canon's sha.
+  assert.equal((await doctrineView({}, { now: NOW })).effective_sha, CANON.content_sha256);
 });
