@@ -21,11 +21,40 @@ export const FORBIDDEN_KEYS = new Set([
 
 const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
+// Price-level aliases (AGENTS.md rule 1): a key is split into words on `_`, `-`, `.`, spaces, camelCase and digit
+// boundaries, and any word naming a price level rejects the key, at any depth (`metrics.stop_price`, `stopPrice`,
+// `tp_1`, `sl`, `target_levels`, ...). Joined spellings (`stoploss`, `takeprofit`, `entryprice`) are caught by the
+// substring check.
+const PRICE_LEVEL_WORDS = new Set([
+  "entry", "entries", "exit", "exits", "stop", "stops", "stoploss", "target", "targets",
+  "tp", "sl", "price", "prices", "priced", "pricing", "level", "levels", "zone", "zones", "takeprofit"
+]);
+const PRICE_LEVEL_SUBSTRINGS = ["price", "level", "stoploss", "takeprofit", "entry", "target"];
+
+function keyWords(key) {
+  return String(key)
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Za-z])(\d)/g, "$1 $2")
+    .replace(/(\d)([A-Za-z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** Pure: true when `key` names a price level or one of the exact forbidden keys. */
+export function isForbiddenKey(key) {
+  const k = String(key);
+  if (FORBIDDEN_KEYS.has(k) || FORBIDDEN_KEYS.has(k.toLowerCase())) return true;
+  if (keyWords(k).some((w) => PRICE_LEVEL_WORDS.has(w))) return true;
+  const flat = k.toLowerCase().replace(/[^a-z]/g, "");
+  return PRICE_LEVEL_SUBSTRINGS.some((s) => flat.includes(s));
+}
+
 function scanForbidden(value, path = "report") {
   if (Array.isArray(value)) return value.flatMap((v, i) => scanForbidden(v, `${path}[${i}]`));
   if (!isObj(value)) return [];
   return Object.entries(value).flatMap(([k, v]) => [
-    ...(FORBIDDEN_KEYS.has(k) ? [`${path}.${k}`] : []),
+    ...(isForbiddenKey(k) ? [`${path}.${k}`] : []),
     ...scanForbidden(v, `${path}.${k}`)
   ]);
 }
@@ -47,18 +76,18 @@ export function researchReportProblems(report) {
   if (!VERDICTS.includes(report.verdict)) problems.push("verdict_invalid");
   if (!HEX64.test(String(report.output_sha256 || ""))) problems.push("output_sha256_invalid");
 
-  if (report.gates != null) {
-    if (!isObj(report.gates)) {
-      problems.push("gates_invalid");
-    } else {
-      for (const key of Object.keys(VALIDATOR_BOUNDS)) {
-        const shortKey = key.slice("validator.".length);
-        const val = Object.hasOwn(report.gates, key) ? report.gates[key] : report.gates[shortKey];
-        if (val !== undefined) {
-          const err = boundProblem(key, val);
-          if (err) problems.push(`gate_out_of_bounds:${key}`);
-        }
-      }
+  // Every ADR-0021 validator gate is required: a report without `gates`, with `gates: null`, or with only some
+  // of the gate fields is never accepted, so no PASS is recorded without every floor checked.
+  if (report.gates == null) {
+    problems.push("gates_missing");
+  } else if (!isObj(report.gates)) {
+    problems.push("gates_invalid");
+  } else {
+    for (const key of Object.keys(VALIDATOR_BOUNDS)) {
+      const shortKey = key.slice("validator.".length);
+      const val = Object.hasOwn(report.gates, key) ? report.gates[key] : Object.hasOwn(report.gates, shortKey) ? report.gates[shortKey] : undefined;
+      if (val == null) problems.push(`gate_missing:${key}`);
+      else if (boundProblem(key, val)) problems.push(`gate_out_of_bounds:${key}`);
     }
   }
 
@@ -125,15 +154,23 @@ export async function retireCandidate(db, { candidate_id, version, reason, actor
   return { ok: true, candidate_id, version, state: "retired", recorded_at: recordedAt };
 }
 
-/** Reads append-only history and latest resolved state per `(candidate_id, version)`. */
+const COLUMNS = "id, candidate_id, version, state, verdict, proposer_id, validator_id, output_sha256, reasons_json, recorded_at";
+
+/**
+ * Reads the newest `limit` events of the append-only history (returned oldest-first) and the latest resolved state
+ * per `(candidate_id, version)`. `latest` comes from the newest event of every pair, over the whole registry, so a
+ * history longer than `limit` never hides a newer approval, rejection or retirement.
+ */
 export async function listResearchRegistry(db, { candidate_id = null, limit = 100 } = {}) {
   await ensureResearchRegistrySchema(db);
-  const sql = candidate_id
-    ? "SELECT id, candidate_id, version, state, verdict, proposer_id, validator_id, output_sha256, reasons_json, recorded_at FROM research_registry_events WHERE candidate_id = ? ORDER BY id ASC LIMIT ?"
-    : "SELECT id, candidate_id, version, state, verdict, proposer_id, validator_id, output_sha256, reasons_json, recorded_at FROM research_registry_events ORDER BY id ASC LIMIT ?";
-  const rows = (candidate_id ? await db.prepare(sql).bind(candidate_id, limit).all() : await db.prepare(sql).bind(limit).all())?.results || [];
-  const history = rows.map((r) => ({ ...r, reasons: JSON.parse(r.reasons_json || "[]") }));
-  const latestMap = new Map();
-  for (const h of history) latestMap.set(`${h.candidate_id}@${h.version}`, h);
-  return { history, latest: [...latestMap.values()] };
+  const where = candidate_id ? "WHERE candidate_id = ?" : "";
+  const args = candidate_id ? [candidate_id] : [];
+  const recent = (await db.prepare(
+    `SELECT ${COLUMNS} FROM (SELECT ${COLUMNS} FROM research_registry_events ${where} ORDER BY id DESC LIMIT ?) ORDER BY id ASC`
+  ).bind(...args, limit).all())?.results || [];
+  const newest = (await db.prepare(
+    `SELECT ${COLUMNS} FROM research_registry_events WHERE id IN (SELECT MAX(id) FROM research_registry_events ${where} GROUP BY candidate_id, version) ORDER BY id ASC`
+  ).bind(...args).all())?.results || [];
+  const withReasons = (r) => ({ ...r, reasons: JSON.parse(r.reasons_json || "[]") });
+  return { history: recent.map(withReasons), latest: newest.map(withReasons) };
 }
