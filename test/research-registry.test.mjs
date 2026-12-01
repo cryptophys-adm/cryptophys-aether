@@ -107,6 +107,11 @@ test("review fix: price-level aliases are rejected at any depth and never persis
     { metrics: { key_level: 2650 } },
     { metrics: { stoploss: 2600 } },
     { metrics: { TakeProfit: 2700 } },
+    { metrics: { "S/L": 2600 } },
+    { metrics: { "T/P": 2700 } },
+    { metrics: { s_l: 2600 } },
+    { metrics: { "t-p": 2700 } },
+    { metrics: { "T.P.1": 2700 } },
     { notes: [{ deep: { entryPrice: 2650 } }] }
   ];
   for (const extra of aliases) {
@@ -114,6 +119,7 @@ test("review fix: price-level aliases are rejected at any depth and never persis
     assert.ok(problems.some((p) => p.startsWith("forbidden_key:")), `rejects ${JSON.stringify(extra)}`);
   }
   assert.ok(researchReportProblems(baseReport({ metrics: { stop_price: 2600 } })).includes("forbidden_key:report.metrics.stop_price"));
+  assert.ok(researchReportProblems(baseReport({ metrics: { "S/L": 2600 } })).includes("forbidden_key:report.metrics.S/L"));
   // Legitimate gate and metric names stay accepted.
   assert.deepEqual(researchReportProblems(baseReport({ metrics: { n_trades: 140, net_r: 22.4, profit_factor: 1.45, max_drawdown_r: 6 } })), []);
 

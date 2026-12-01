@@ -45,7 +45,11 @@ function keyWords(key) {
 export function isForbiddenKey(key) {
   const k = String(key);
   if (FORBIDDEN_KEYS.has(k) || FORBIDDEN_KEYS.has(k.toLowerCase())) return true;
-  if (keyWords(k).some((w) => PRICE_LEVEL_WORDS.has(w))) return true;
+  const words = keyWords(k);
+  if (words.some((w) => PRICE_LEVEL_WORDS.has(w))) return true;
+  // Split abbreviations (`S/L`, `T/P`, `s_l`, `t-p`): runs of single-letter words are joined and checked again.
+  const runs = words.join(" ").replace(/\b([a-z]) (?=[a-z]\b)/g, "$1").split(" ");
+  if (runs.some((w) => PRICE_LEVEL_WORDS.has(w))) return true;
   const flat = k.toLowerCase().replace(/[^a-z]/g, "");
   return PRICE_LEVEL_SUBSTRINGS.some((s) => flat.includes(s));
 }
