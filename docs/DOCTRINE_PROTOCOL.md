@@ -113,7 +113,11 @@ auto mati". xauusd builds the witness (MZ1); Aether holds its doctrine.
 - **Owner-requested path.** `KnowledgeIngress.requestOwnerAmendment` accepts `OWNER_RAISED_FACTS` only on an
   owner-authenticated request from xauusd, raises `amend_constitution` via `consensus.propose` and stops at
   `pending_owner` until the owner's Cerebrum click executes it; both the request (`owner_amendment_requests`) and the
-  kernel proposal (`council_proposals`, `reports.publish`) are audited.
+  kernel proposal (`council_proposals`, `reports.publish`) are audited. Aether checks the owner itself: the request's
+  `actorSub` must equal its own `OWNER_ACCESS_SUB` (a secret the owner sets on the `cryptophys-aether` Worker in the
+  Cloudflare dashboard); unset refuses everyone (`owner_sub_unset`), a different sub is refused (`not_owner`), and a
+  refusal writes nothing and calls no kernel. A proposal the owner rejected or let expire does not hold the 7-day
+  cooldown, so the owner can ask again; a kernel denial stays final.
 
 ## Switches
 

@@ -629,13 +629,36 @@ export function ownerAmendmentProposal({ rules, fact, value, actor, actorSub, re
 }
 
 /**
+ * Pure: whether `actorSub` is the owner's Cloudflare Access subject, as Aether itself is configured
+ * (`OWNER_ACCESS_SUB`, a secret the owner sets on the Worker in the Cloudflare dashboard). Aether does not take the
+ * caller's word for it: an unset owner sub refuses everyone. Returns a reason code, never the sub.
+ */
+export function ownerSubCheck(env, actorSub) {
+  const want = typeof env?.OWNER_ACCESS_SUB === "string" ? env.OWNER_ACCESS_SUB.trim() : "";
+  if (!want) return "owner_sub_unset";
+  const got = typeof actorSub === "string" ? actorSub.trim() : "";
+  if (!got) return "owner_identity_required";
+  // Constant-time over the configured length: the comparison does not leak how much of the sub matched.
+  let diff = got.length ^ want.length;
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ (got.charCodeAt(i) || 0);
+  return diff === 0 ? "owner" : "not_owner";
+}
+
+// An owner request may be asked again once its earlier proposal was rejected or expired (the owner declined or let it
+// lapse, perhaps by mistake). A kernel denial stays final (AGENTS.md rule 6) and keeps the cooldown.
+const OWNER_REQUEST_REASKABLE = Object.freeze(["failed", "unavailable", "executed", "rejected", "expired"]);
+
+/**
  * RPC: raises an owner-requested `amend_constitution` proposal for `OWNER_RAISED_FACTS` and stops at
  * `pending_owner` until the owner's Cerebrum click executes it. Both the owner request and the kernel proposal
  * step are audited in D1 (`owner_amendment_requests`, `council_proposals`) and reported via `reports.publish`.
+ * The caller's `actorSub` must equal Aether's own `OWNER_ACCESS_SUB`; otherwise nothing is written or proposed.
  */
 export async function requestOwnerAmendment(env, { fact, value, actor, actorSub, reason = null } = {}, { now = Date.now() } = {}) {
   const db = env?.AETHER_DB;
   if (!db) return { ok: false, error: "unavailable" };
+  const owner = ownerSubCheck(env, actorSub);
+  if (owner !== "owner") return { ok: false, error: owner };
   await ensureSchema(db);
   const rules = effectiveDoctrine(await appliedAmendments(db));
   const session = sessionIdAt(now);
@@ -659,8 +682,8 @@ export async function requestOwnerAmendment(env, { fact, value, actor, actorSub,
   ).bind(requestId, fact, built.rule, reqJson, prevJson, cleanActor, cleanSub, cleanReason, at).run();
 
   const recent = await db.prepare(
-    "SELECT proposal_id, status FROM council_proposals WHERE rule_id = ? AND values_json = ? AND created_at >= ? AND status NOT IN ('failed', 'unavailable', 'executed') ORDER BY created_at DESC LIMIT 1"
-  ).bind(built.rule, valuesJson, new Date(now - PROPOSAL_COOLDOWN_MS).toISOString()).first();
+    `SELECT proposal_id, status FROM council_proposals WHERE rule_id = ? AND values_json = ? AND created_at >= ? AND status NOT IN (${OWNER_REQUEST_REASKABLE.map(() => "?").join(", ")}) ORDER BY created_at DESC LIMIT 1`
+  ).bind(built.rule, valuesJson, new Date(now - PROPOSAL_COOLDOWN_MS).toISOString(), ...OWNER_REQUEST_REASKABLE).first();
   if (recent) {
     const detail = `proposed within 7 days (${recent.status})`;
     await db.prepare("UPDATE owner_amendment_requests SET status = 'skipped', proposal_id = ?, detail = ? WHERE request_id = ?").bind(recent.proposal_id ?? null, detail, requestId).run();
