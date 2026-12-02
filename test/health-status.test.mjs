@@ -80,3 +80,11 @@ test("HS4. the 404 lists /status; /health stays read-only", async () => {
   const res = await worker.fetch(new Request("https://aether.internal/health", { method: "POST" }), {});
   assert.equal(res.status, 405);
 });
+
+test("HS5. the DNA's deploy_commit and /health's version.tag come from the same binding and agree", async () => {
+  const { OrganismDna } = await import("../src/index.mjs");
+  const env = { CF_VERSION_METADATA: { id: "v1", tag: "e2a983f7511b" } };
+  const health = (await get(env, "/health")).body;
+  const dna = await new OrganismDna({}, env).dna();
+  assert.equal(dna.organs.find((o) => o.service === "cryptophys-aether").deploy_commit, health.version.tag);
+});

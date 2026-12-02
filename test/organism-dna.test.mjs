@@ -333,7 +333,9 @@ test("D7. the entrypoints are exactly the Worker's exports and their methods", (
   // Owner 2026-11-14 ("naikan batas kapabilitas aether"): the platform Forge reads the DNA, dna() only.
   assert.deepEqual(anatomy.entrypoints.find((e) => e.name === "OrganismDna"), { name: "OrganismDna", kind: "rpc", methods: ["dna"], callers: [{ service: "cryptophys-forge", binding: "EXT_ORGANISM_AETHER" }] });
   assert.match(index, /^import ORGANISM from "\.\.\/organism\.json" with \{ type: "json" \};$/m, "the served DNA is the committed organism.json, bundled");
-  assert.match(index, /export class OrganismDna extends WorkerEntrypoint \{\n  async dna\(\) \{ return structuredClone\(ORGANISM\); \}\n\}\n/, "dna() is read-only: no binding, no write, no AI");
+  // Since 2026-12-02 (desired_version option B) dna() adds the organ's deploy_commit from the version tag, the same
+  // source as /health's version.tag; it reads no other binding.
+  assert.match(index, /export class OrganismDna extends WorkerEntrypoint \{\n  async dna\(\) \{ return dnaWithDeployCommit\(ORGANISM, deployedVersion\(this\.env\)\.tag\); \}\n\}\n/, "dna() is read-only: the DNA plus the deploy tag, no write, no AI");
 });
 
 // The Worker's entrypoints, loaded in Node: cloudflare:workers is a stub base class (the Workers runtime's own is
@@ -341,12 +343,20 @@ test("D7. the entrypoints are exactly the Worker's exports and their methods", (
 const WORKERS_STUB = "data:text/javascript," + encodeURIComponent("export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }");
 registerHooks({ resolve: (specifier, context, next) => (specifier === "cloudflare:workers" ? { url: WORKERS_STUB, shortCircuit: true } : next(specifier, context)) });
 
-test("D8. OrganismDna.dna() serves exactly organism.json, schema-valid for the platform census, using no binding", async () => {
+test("D8. OrganismDna.dna() serves organism.json, schema-valid for the platform census, plus only deploy_commit from the version tag", async () => {
   const { OrganismDna } = await import("../src/index.mjs");
-  // Any binding read throws: dna() uses none.
-  const env = new Proxy({}, { get: (_, k) => { throw new Error(`dna() read env.${String(k)}`); } });
+  // Any binding read other than the version metadata throws.
+  const envWith = (meta) => new Proxy({}, { get: (_, k) => { if (k === "CF_VERSION_METADATA") return meta; throw new Error(`dna() read env.${String(k)}`); } });
+  const env = envWith(undefined);
   const served = await new OrganismDna({}, env).dna();
-  assert.deepEqual(served, DNA, "dna() = organism.json as committed");
+  assert.deepEqual(served, DNA, "without a version tag: dna() = organism.json as committed");
+  // With the deploy's tag (the commit's 12-character sha), the organ carries it as deploy_commit, as /health's version.tag.
+  const tagged = await new OrganismDna({}, envWith({ id: "v1", tag: "bb0cf7041ab3" })).dna();
+  assert.equal(tagged.organs.find((o) => o.service === SERVICE).deploy_commit, "bb0cf7041ab3");
+  const { deploy_commit: _dc, ...organ } = tagged.organs[0];
+  assert.deepEqual({ ...tagged, organs: [organ] }, DNA, "nothing else changes");
+  // A tag that is not a commit sha is not passed on.
+  assert.equal((await new OrganismDna({}, envWith({ id: "v1", tag: "release-1" })).dna()).organs[0].deploy_commit, undefined);
   // What the platform's census accepts (organism.ts EXTERNAL_ORIGINS aether, externalOrgans).
   assert.equal(served.schema, ORGANISM_SCHEMA);
   assert.ok(Array.isArray(served.organs) && served.organs.length >= 1 && served.organs.length <= 20, "at most 20 organs are read");

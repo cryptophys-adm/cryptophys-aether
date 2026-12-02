@@ -87,10 +87,21 @@ export class AetherReader extends WorkerEntrypoint {
  * platform Forge reads it over the Service Binding EXT_ORGANISM_AETHER and holds what it declares to Aether's
  * ceiling (cryptophys-cloud-platform organism.ts AETHER_CEILING). dna() returns organism.json exactly as
  * committed ({ schema: "aether-organism.v1", organs, ... }; the census ignores the other keys), bundled into
- * the Worker, as a copy. Read-only: no binding, no write, no AI. The platform decides what to register.
+ * the Worker, as a copy, plus one runtime field (2026-12-02, desired_version option B): the organ's
+ * `deploy_commit`, the tag this version was deployed with (CF_VERSION_METADATA, the same source as /health's
+ * version.tag), only when it is 7 to 40 lowercase hex. Read-only: no other binding, no write, no AI.
  */
 export class OrganismDna extends WorkerEntrypoint {
-  async dna() { return structuredClone(ORGANISM); }
+  async dna() { return dnaWithDeployCommit(ORGANISM, deployedVersion(this.env).tag); }
+}
+
+/** Pure: a copy of the DNA with `deploy_commit` on Aether's organ when `tag` is a commit sha (7 to 40 lowercase hex). */
+export function dnaWithDeployCommit(dna, tag) {
+  const out = structuredClone(dna);
+  if (typeof tag === "string" && /^[0-9a-f]{7,40}$/.test(tag)) {
+    for (const o of out.organs ?? []) if (o?.service === "cryptophys-aether") o.deploy_commit = tag;
+  }
+  return out;
 }
 
 /**
