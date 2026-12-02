@@ -225,9 +225,10 @@ function wranglerBindings(w) {
   for (const d of w.durable_objects?.bindings ?? []) out.push({ binding: d.name, type: "durable_object", class_name: d.class_name });
   for (const q of w.queues?.producers ?? []) out.push({ binding: q.binding, type: "queue_producer", queue: q.queue });
   for (const q of w.queues?.consumers ?? []) out.push({ binding: null, type: "queue_consumer", queue: q.queue });
+  if (w.version_metadata) out.push({ binding: w.version_metadata.binding, type: "version_metadata" });
   return out;
 }
-const MAPPED_KEYS = ["d1_databases", "vectorize", "ai", "services", "kv_namespaces", "r2_buckets", "durable_objects", "queues"];
+const MAPPED_KEYS = ["d1_databases", "vectorize", "ai", "services", "kv_namespaces", "r2_buckets", "durable_objects", "queues", "version_metadata"];
 
 test("D4. the bindings and vars are exactly wrangler.jsonc's, both directions, and the code reads only those", () => {
   for (const key of Object.keys(WRANGLER)) assert.ok(NON_BINDING_KEYS.includes(key) || MAPPED_KEYS.includes(key), `wrangler.jsonc key "${key}" is not described by organism.json (add it to the DNA and to this test)`);

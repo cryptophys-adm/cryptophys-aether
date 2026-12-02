@@ -617,7 +617,7 @@ export async function learnedPack(env) {
   return { version: PACK_VERSION, sha256: sha, canon: { version: CANON.version, content_sha256: CANON.content_sha256 }, use: "shadow testing; xauusd promotes an item only on its own shadow verdict (better than active, Holm-adjusted, holdout no worse)", items };
 }
 
-/** Counts per status, for /health. */
+/** Counts per status, for /status (on /health until 2026-12-02). */
 export async function knowledgeCounts(db) {
   await ensureSchema(db);
   const rows = (await db.prepare("SELECT status, COUNT(*) AS n FROM knowledge_items GROUP BY status").all()).results || [];

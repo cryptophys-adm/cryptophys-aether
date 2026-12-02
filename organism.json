@@ -109,7 +109,7 @@
           "name": "default",
           "kind": "fetch",
           "methods": ["GET", "HEAD"],
-          "paths": ["/", "/health", "/canon", "/v1/overview"],
+          "paths": ["/", "/health", "/status", "/canon", "/v1/overview"],
           "callers": [
             { "service": "cryptophys-console", "binding": "AETHER", "use": "GET /v1/overview" },
             { "service": "cryptophys-drift-detector", "binding": "EXT_AETHER", "use": "GET /health" }
@@ -147,6 +147,7 @@
       ],
       "bindings": [
         { "binding": "AETHER_DB", "type": "d1", "database_name": "aether-knowledge" },
+        { "binding": "CF_VERSION_METADATA", "type": "version_metadata" },
         { "binding": "CANON_INDEX", "type": "vectorize", "index_name": "aether-canon" },
         { "binding": "MARKET_INDEX", "type": "vectorize", "index_name": "aether-market" },
         { "binding": "AI", "type": "ai" },

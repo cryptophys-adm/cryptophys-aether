@@ -1,7 +1,7 @@
 // Post-deploy check (deploy.yml). Aether has no public URL since 2026-11-09 (workers_dev false), so the
 // check reads the Cloudflare API instead of /health: the active deployment serves 100 % of traffic with
-// the version this run deployed (created after the deploy step began; Wrangler 4.45's deploy takes no
-// --tag, so a tag is compared only when one is set), and workers.dev stays off. The runtime view
+// the version this run deployed (since 2026-12-02 its workers/tag annotation equals this commit's 12-character sha,
+// COMMIT_TAG; without a tag on either side, created after the deploy step began), and workers.dev stays off. The runtime view
 // (canon, cards, weighting) is on the Nexus Aether page. Reads only; prints no secret.
 //   env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DEPLOY_STARTED_MS (when the deploy step started),
 //        optional COMMIT_TAG (compared with the version's workers/tag annotation when both exist)

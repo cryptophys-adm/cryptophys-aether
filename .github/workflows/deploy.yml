@@ -36,11 +36,16 @@ jobs:
         run: node scripts/build-canon.mjs --check
       - name: Vectorize indexes (idempotent, never deletes)
         run: node scripts/ensure-vectorize.mjs
+      # The version is tagged with the commit's 12-character sha (2026-12-02, the platform's desired_version option B):
+      # /health reports it as version.tag (version_metadata), the platform drift detector compares it with the
+      # registry's desired_version, and a recovery plan names it. Wrangler 4.156.2 (the xauusd Workers' pin) takes
+      # --tag on deploy; 4.45.0 did not.
       - name: Deploy
         run: |
           echo "DEPLOY_STARTED_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
-          npx --yes wrangler@4.45.0 deploy
-      # No public URL since 2026-11-09 (workers_dev false): the check reads the Cloudflare API. Wrangler
-      # 4.45's deploy takes no --tag, so this run's deployment is the one created after the step began.
+          echo "COMMIT_TAG=${GITHUB_SHA:0:12}" >> "$GITHUB_ENV"
+          npx --yes wrangler@4.156.2 deploy --tag "${GITHUB_SHA:0:12}" --message "commit ${GITHUB_SHA}"
+      # No public URL since 2026-11-09 (workers_dev false): the check reads the Cloudflare API. The active version's
+      # workers/tag annotation must equal this commit's tag (COMMIT_TAG).
       - name: Deployment check
         run: node scripts/check-deployment.mjs

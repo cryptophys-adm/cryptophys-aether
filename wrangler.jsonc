@@ -31,6 +31,9 @@
   "services": [
     { "binding": "AGENTS", "service": "cryptophys-ai-kernel", "entrypoint": "AgentRpc", "props": { "host_worker": "cryptophys-aether" } }
   ],
+  // The deployed version (2026-12-02, the platform's desired_version option B): deploy.yml tags each version with the
+  // commit's 12-character sha, and /health reports it as version.tag for the platform drift detector.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "triggers": { "crons": ["52 * * * *"] },
   "vars": {
     "AETHER_PHASE": "A6",

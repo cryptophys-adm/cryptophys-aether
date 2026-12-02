@@ -21,3 +21,6 @@ jobs:
         run: node --test test/organism-dna.test.mjs test/guard-paths.test.mjs
       - name: Worker build (dry run, no deploy)
         run: npx --yes wrangler@4.45.0 deploy --dry-run --outdir dist
+      # The deploy's own Wrangler and flags (deploy.yml, 2026-12-02: --tag <commit12>), as a dry run.
+      - name: Worker build with the deploy's Wrangler (dry run, no deploy)
+        run: npx --yes wrangler@4.156.2 deploy --dry-run --outdir dist-tagged --tag "${GITHUB_SHA:0:12}" --message "commit ${GITHUB_SHA}"
