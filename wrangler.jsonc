@@ -10,11 +10,12 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
-  // D1 aether-knowledge: no database_id on purpose. Wrangler (>= 4.45) provisions it on the first
-  // deploy and links it to the Worker (automatic resource provisioning). Its schema is ensured at
-  // runtime (src/store.mjs).
+  // D1 aether-knowledge, pinned by id since 2026-12-02 (it was first provisioned automatically by Wrangler 4.45 on
+  // 2026-11-07): the move to Wrangler 4.156.2 must bind this database, never a newly provisioned empty one.
+  // scripts/check-deployment.mjs confirms the active version binds this id. Its schema is ensured at runtime
+  // (src/store.mjs). A database id is not a secret.
   "d1_databases": [
-    { "binding": "AETHER_DB", "database_name": "aether-knowledge" }
+    { "binding": "AETHER_DB", "database_name": "aether-knowledge", "database_id": "47f4462a-1871-4d1a-a74c-d265cf241c37" }
   ],
   // Phase A4 (RFC §0.3): Aether's own Vectorize indexes, separate from the kernel's agent memory
   // (state market vs state machine). Wrangler does not provision Vectorize: the build command runs

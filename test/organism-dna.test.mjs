@@ -239,7 +239,7 @@ test("D4. the bindings and vars are exactly wrangler.jsonc's, both directions, a
   assert.deepEqual(anatomy.vars, WRANGLER.vars ?? {}, "organism.json anatomy.vars = wrangler.jsonc vars");
   // Storage: each kind is what wrangler binds, and the empty kinds are really absent.
   const s = anatomy.storage;
-  assert.deepEqual(s.d1.map((x) => [x.binding, x.database_name]), w.filter((b) => b.type === "d1").map((b) => [b.binding, b.database_name]));
+  assert.deepEqual(s.d1.map((x) => [x.binding, x.database_name, x.database_id ?? null]), w.filter((b) => b.type === "d1").map((b) => [b.binding, b.database_name, b.database_id ?? null]));
   assert.deepEqual(s.vectorize.map((x) => [x.binding, x.index_name]), w.filter((b) => b.type === "vectorize").map((b) => [b.binding, b.index_name]));
   assert.deepEqual(s.kv_namespaces, w.filter((b) => b.type === "kv").map((b) => b.binding));
   assert.deepEqual(s.r2_buckets, w.filter((b) => b.type === "r2").map((b) => b.binding));
@@ -262,6 +262,8 @@ test("D5. the storage details match the code: D1 tables, Vectorize indexes", () 
   const tables = new Set(SRC.flatMap(({ text }) => [...text.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1])));
   assert.deepEqual(sorted(anatomy.storage.d1[0].tables), sorted(tables), "aether-knowledge tables = every CREATE TABLE in src/");
   assert.equal(anatomy.storage.d1[0].database_name, "aether-knowledge");
+  // Pinned since 2026-12-02: the deploy (and scripts/check-deployment.mjs) binds this database, never a new empty one.
+  assert.equal(anatomy.storage.d1[0].database_id, "47f4462a-1871-4d1a-a74c-d265cf241c37");
   assert.deepEqual(anatomy.storage.vectorize.map(({ index_name, dimensions, metric, metadata }) => ({ name: index_name, dimensions, metric, metadata })), INDEXES.map((x) => ({ ...x })), "the Vectorize indexes = scripts/ensure-vectorize.mjs INDEXES");
   for (const v of anatomy.storage.vectorize) assert.equal(v.dimensions, EMBED_DIMENSIONS, `${v.index_name}: the embedding model's dimensions`);
 });
