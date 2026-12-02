@@ -71,8 +71,11 @@ test("MW4. the parity exception is canon text that stays off; a report never rai
   assert.equal(rule.class, "constitutional");
   const a = rule.anchors.find((x) => x.fact === "parity.mizan_before_parity");
   assert.deepEqual(a, { fact: "parity.mizan_before_parity", value: false, format: "bool" }, "not applied: off in the canon");
-  assert.match(rule.rule, /Mizan witness voting before its parity \(off\): when on, it votes while its parity group runs alongside, and a mismatch freezes its weight at 0 until 24 consecutive candles match again\./);
-  assert.ok(rule.rule.startsWith("Local engine trust comes only from the autonomous parity registry (24 consecutive candles"), "the rule itself is unchanged");
+  // Owner 2026-12-02 ("ok, opsi A", xauusd #754): the wording follows parity removal S1-S3; the exception needs a running
+  // parity group and the pinned Probe identity, and gives no weight while no group can run. The anchors are unchanged.
+  assert.match(rule.rule, /Mizan witness voting before its parity \(off\): when on, it votes only while its parity group runs alongside and its Probe port matches its pinned identity, and a mismatch freezes its weight at 0 until 24 consecutive candles match again\. While no parity group can run, the exception gives it no weight\./);
+  assert.ok(rule.rule.startsWith("Local engine trust comes only from the frozen identity table: the engine identities the parity registry had approved (24 consecutive candles that matched TradingView)"), "trust from the frozen identity table");
+  assert.match(rule.rule, /TradingView webhooks are retired\./);
   assert.deepEqual(OWNER_RAISED_FACTS, ["parity.mizan_before_parity"]);
   // xauusd reports false until the amendment is in force: in sync, nothing proposed.
   assert.equal(review({ "parity.mizan_before_parity": false }).find((r) => r.rule === "parity_trust_only").status, "in_sync");
