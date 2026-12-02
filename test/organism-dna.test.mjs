@@ -225,9 +225,10 @@ function wranglerBindings(w) {
   for (const d of w.durable_objects?.bindings ?? []) out.push({ binding: d.name, type: "durable_object", class_name: d.class_name });
   for (const q of w.queues?.producers ?? []) out.push({ binding: q.binding, type: "queue_producer", queue: q.queue });
   for (const q of w.queues?.consumers ?? []) out.push({ binding: null, type: "queue_consumer", queue: q.queue });
+  if (w.version_metadata) out.push({ binding: w.version_metadata.binding, type: "version_metadata" });
   return out;
 }
-const MAPPED_KEYS = ["d1_databases", "vectorize", "ai", "services", "kv_namespaces", "r2_buckets", "durable_objects", "queues"];
+const MAPPED_KEYS = ["d1_databases", "vectorize", "ai", "services", "kv_namespaces", "r2_buckets", "durable_objects", "queues", "version_metadata"];
 
 test("D4. the bindings and vars are exactly wrangler.jsonc's, both directions, and the code reads only those", () => {
   for (const key of Object.keys(WRANGLER)) assert.ok(NON_BINDING_KEYS.includes(key) || MAPPED_KEYS.includes(key), `wrangler.jsonc key "${key}" is not described by organism.json (add it to the DNA and to this test)`);
@@ -238,7 +239,7 @@ test("D4. the bindings and vars are exactly wrangler.jsonc's, both directions, a
   assert.deepEqual(anatomy.vars, WRANGLER.vars ?? {}, "organism.json anatomy.vars = wrangler.jsonc vars");
   // Storage: each kind is what wrangler binds, and the empty kinds are really absent.
   const s = anatomy.storage;
-  assert.deepEqual(s.d1.map((x) => [x.binding, x.database_name]), w.filter((b) => b.type === "d1").map((b) => [b.binding, b.database_name]));
+  assert.deepEqual(s.d1.map((x) => [x.binding, x.database_name, x.database_id ?? null]), w.filter((b) => b.type === "d1").map((b) => [b.binding, b.database_name, b.database_id ?? null]));
   assert.deepEqual(s.vectorize.map((x) => [x.binding, x.index_name]), w.filter((b) => b.type === "vectorize").map((b) => [b.binding, b.index_name]));
   assert.deepEqual(s.kv_namespaces, w.filter((b) => b.type === "kv").map((b) => b.binding));
   assert.deepEqual(s.r2_buckets, w.filter((b) => b.type === "r2").map((b) => b.binding));
@@ -261,6 +262,8 @@ test("D5. the storage details match the code: D1 tables, Vectorize indexes", () 
   const tables = new Set(SRC.flatMap(({ text }) => [...text.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1])));
   assert.deepEqual(sorted(anatomy.storage.d1[0].tables), sorted(tables), "aether-knowledge tables = every CREATE TABLE in src/");
   assert.equal(anatomy.storage.d1[0].database_name, "aether-knowledge");
+  // Pinned since 2026-12-02: the deploy (and scripts/check-deployment.mjs) binds this database, never a new empty one.
+  assert.equal(anatomy.storage.d1[0].database_id, "47f4462a-1871-4d1a-a74c-d265cf241c37");
   assert.deepEqual(anatomy.storage.vectorize.map(({ index_name, dimensions, metric, metadata }) => ({ name: index_name, dimensions, metric, metadata })), INDEXES.map((x) => ({ ...x })), "the Vectorize indexes = scripts/ensure-vectorize.mjs INDEXES");
   for (const v of anatomy.storage.vectorize) assert.equal(v.dimensions, EMBED_DIMENSIONS, `${v.index_name}: the embedding model's dimensions`);
 });
@@ -332,7 +335,9 @@ test("D7. the entrypoints are exactly the Worker's exports and their methods", (
   // Owner 2026-11-14 ("naikan batas kapabilitas aether"): the platform Forge reads the DNA, dna() only.
   assert.deepEqual(anatomy.entrypoints.find((e) => e.name === "OrganismDna"), { name: "OrganismDna", kind: "rpc", methods: ["dna"], callers: [{ service: "cryptophys-forge", binding: "EXT_ORGANISM_AETHER" }] });
   assert.match(index, /^import ORGANISM from "\.\.\/organism\.json" with \{ type: "json" \};$/m, "the served DNA is the committed organism.json, bundled");
-  assert.match(index, /export class OrganismDna extends WorkerEntrypoint \{\n  async dna\(\) \{ return structuredClone\(ORGANISM\); \}\n\}\n/, "dna() is read-only: no binding, no write, no AI");
+  // Since 2026-12-02 (desired_version option B) dna() adds the organ's deploy_commit from the version tag, the same
+  // source as /health's version.tag; it reads no other binding.
+  assert.match(index, /export class OrganismDna extends WorkerEntrypoint \{\n  async dna\(\) \{ return dnaWithDeployCommit\(ORGANISM, deployedVersion\(this\.env\)\.tag\); \}\n\}\n/, "dna() is read-only: the DNA plus the deploy tag, no write, no AI");
 });
 
 // The Worker's entrypoints, loaded in Node: cloudflare:workers is a stub base class (the Workers runtime's own is
@@ -340,12 +345,20 @@ test("D7. the entrypoints are exactly the Worker's exports and their methods", (
 const WORKERS_STUB = "data:text/javascript," + encodeURIComponent("export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }");
 registerHooks({ resolve: (specifier, context, next) => (specifier === "cloudflare:workers" ? { url: WORKERS_STUB, shortCircuit: true } : next(specifier, context)) });
 
-test("D8. OrganismDna.dna() serves exactly organism.json, schema-valid for the platform census, using no binding", async () => {
+test("D8. OrganismDna.dna() serves organism.json, schema-valid for the platform census, plus only deploy_commit from the version tag", async () => {
   const { OrganismDna } = await import("../src/index.mjs");
-  // Any binding read throws: dna() uses none.
-  const env = new Proxy({}, { get: (_, k) => { throw new Error(`dna() read env.${String(k)}`); } });
+  // Any binding read other than the version metadata throws.
+  const envWith = (meta) => new Proxy({}, { get: (_, k) => { if (k === "CF_VERSION_METADATA") return meta; throw new Error(`dna() read env.${String(k)}`); } });
+  const env = envWith(undefined);
   const served = await new OrganismDna({}, env).dna();
-  assert.deepEqual(served, DNA, "dna() = organism.json as committed");
+  assert.deepEqual(served, DNA, "without a version tag: dna() = organism.json as committed");
+  // With the deploy's tag (the commit's 12-character sha), the organ carries it as deploy_commit, as /health's version.tag.
+  const tagged = await new OrganismDna({}, envWith({ id: "v1", tag: "bb0cf7041ab3" })).dna();
+  assert.equal(tagged.organs.find((o) => o.service === SERVICE).deploy_commit, "bb0cf7041ab3");
+  const { deploy_commit: _dc, ...organ } = tagged.organs[0];
+  assert.deepEqual({ ...tagged, organs: [organ] }, DNA, "nothing else changes");
+  // A tag that is not a commit sha is not passed on.
+  assert.equal((await new OrganismDna({}, envWith({ id: "v1", tag: "release-1" })).dna()).organs[0].deploy_commit, undefined);
   // What the platform's census accepts (organism.ts EXTERNAL_ORIGINS aether, externalOrgans).
   assert.equal(served.schema, ORGANISM_SCHEMA);
   assert.ok(Array.isArray(served.organs) && served.organs.length >= 1 && served.organs.length <= 20, "at most 20 organs are read");

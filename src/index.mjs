@@ -1,5 +1,7 @@
 // cryptophys-aether: the Knowledge Guardian cluster (RFC_AETHER_KNOWLEDGE_GUARDIAN, phases A2 to A6).
-//   GET /health   status, the canon version and hash, and card counts (no card content)
+//   GET /health   liveness: status, the phase, the canon version and hash, and the deployed version { id, tag }.
+//                 No D1 read (the platform drift detector probes it under a timeout).
+//   GET /status   the counts /health carried until 2026-12-02: cards, indexes, AI usage, knowledge, weighting
 //   GET /canon    the canon's version, file hashes and the doctrine (public reference)
 //   GET /v1/overview  the AetherReader overview over HTTP, for the Cerebrum Console (Service Binding only)
 //   RPC AetherReader (Service Bindings from the Nexus Worker and the xauusd AI Worker): overview, read-only,
@@ -85,35 +87,68 @@ export class AetherReader extends WorkerEntrypoint {
  * platform Forge reads it over the Service Binding EXT_ORGANISM_AETHER and holds what it declares to Aether's
  * ceiling (cryptophys-cloud-platform organism.ts AETHER_CEILING). dna() returns organism.json exactly as
  * committed ({ schema: "aether-organism.v1", organs, ... }; the census ignores the other keys), bundled into
- * the Worker, as a copy. Read-only: no binding, no write, no AI. The platform decides what to register.
+ * the Worker, as a copy, plus one runtime field (2026-12-02, desired_version option B): the organ's
+ * `deploy_commit`, the tag this version was deployed with (CF_VERSION_METADATA, the same source as /health's
+ * version.tag), only when it is 7 to 40 lowercase hex. Read-only: no other binding, no write, no AI.
  */
 export class OrganismDna extends WorkerEntrypoint {
-  async dna() { return structuredClone(ORGANISM); }
+  async dna() { return dnaWithDeployCommit(ORGANISM, deployedVersion(this.env).tag); }
+}
+
+/** Pure: a copy of the DNA with `deploy_commit` on Aether's organ when `tag` is a commit sha (7 to 40 lowercase hex). */
+export function dnaWithDeployCommit(dna, tag) {
+  const out = structuredClone(dna);
+  if (typeof tag === "string" && /^[0-9a-f]{7,40}$/.test(tag)) {
+    for (const o of out.organs ?? []) if (o?.service === "cryptophys-aether") o.deploy_commit = tag;
+  }
+  return out;
+}
+
+/**
+ * Pure: the deployed version from the version_metadata binding, { id, tag } (null fields without it). The tag is the
+ * commit's 12-character sha deploy.yml sets; the platform drift detector reads version.tag as the observed version.
+ */
+export function deployedVersion(env) {
+  const m = env?.CF_VERSION_METADATA;
+  const id = typeof m?.id === "string" && m.id ? m.id : null;
+  const tag = typeof m?.tag === "string" && m.tag ? m.tag : null;
+  return { id, tag };
+}
+
+/** Pure: the /health body: liveness, the phase, the canon and the deployed version. Never reads D1. */
+export function healthBody(env) {
+  return { service: "cryptophys-aether", status: "ok", phase: env?.AETHER_PHASE ?? "A6", canon: { version: CANON.version, content_sha256: CANON.content_sha256 }, version: deployedVersion(env) };
+}
+
+/** The /status body: the counts /health carried until 2026-12-02 (cards, indexes, AI usage, knowledge, weighting). */
+export async function statusBody(env) {
+  let cards = null, indexes = null, ai = null, knowledge = null;
+  try { cards = env.AETHER_DB ? await cardCounts(env.AETHER_DB) : null; } catch { cards = { error: "unavailable" }; }
+  try { indexes = env.AETHER_DB ? await indexStatus(env) : null; } catch { indexes = { error: "unavailable" }; }
+  // Metered, never limited (owner 2026-11-14): daily_limit is null, kept so readers of the old shape see "no limit".
+  try { ai = env.AETHER_DB ? { used_today: await usageToday(env), daily_limit: null } : null; } catch { ai = { error: "unavailable" }; }
+  try { knowledge = env.AETHER_DB ? await knowledgeCounts(env.AETHER_DB) : null; } catch { knowledge = { error: "unavailable" }; }
+  let weighting = null;
+  try {
+    const all = env.AETHER_DB ? await weightingReports(env.AETHER_DB) : [];
+    weighting = all.length ? Object.fromEntries(all.map((w) => [w.timeframe, { received_at: w.received_at, mode: w.report.mode ?? null, active: w.report.active?.id ?? null, rooms: w.report.rooms ?? 0, regimes: w.report.regimes ?? null, better: (Array.isArray(w.report?.candidates) ? w.report.candidates : []).filter((c) => String(c.verdict).startsWith("better_than_active")).map((c) => c.id), last_change: historyList(w.report?.history).filter((h) => h.kind === "activated" || h.kind === "rolled_back").at(-1) ?? null }])) : null;
+  } catch { weighting = { error: "unavailable" }; }
+  return { service: "cryptophys-aether", status: "ok", phase: env.AETHER_PHASE ?? "A6", canon: { version: CANON.version, content_sha256: CANON.content_sha256 }, version: deployedVersion(env), cards, indexes, ai, knowledge, weighting };
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "read-only" }, 405);
-    if (url.pathname === "/" || url.pathname === "/health") {
-      let cards = null, indexes = null, ai = null, knowledge = null;
-      try { cards = env.AETHER_DB ? await cardCounts(env.AETHER_DB) : null; } catch { cards = { error: "unavailable" }; }
-      try { indexes = env.AETHER_DB ? await indexStatus(env) : null; } catch { indexes = { error: "unavailable" }; }
-      // Metered, never limited (owner 2026-11-14): daily_limit is null, kept so readers of the old shape see "no limit".
-      try { ai = env.AETHER_DB ? { used_today: await usageToday(env), daily_limit: null } : null; } catch { ai = { error: "unavailable" }; }
-      try { knowledge = env.AETHER_DB ? await knowledgeCounts(env.AETHER_DB) : null; } catch { knowledge = { error: "unavailable" }; }
-      let weighting = null;
-      try {
-        const all = env.AETHER_DB ? await weightingReports(env.AETHER_DB) : [];
-        weighting = all.length ? Object.fromEntries(all.map((w) => [w.timeframe, { received_at: w.received_at, mode: w.report.mode ?? null, active: w.report.active?.id ?? null, rooms: w.report.rooms ?? 0, regimes: w.report.regimes ?? null, better: (Array.isArray(w.report?.candidates) ? w.report.candidates : []).filter((c) => String(c.verdict).startsWith("better_than_active")).map((c) => c.id), last_change: historyList(w.report?.history).filter((h) => h.kind === "activated" || h.kind === "rolled_back").at(-1) ?? null }])) : null;
-      } catch { weighting = { error: "unavailable" }; }
-      return json({ service: "cryptophys-aether", status: "ok", phase: env.AETHER_PHASE ?? "A6", canon: { version: CANON.version, content_sha256: CANON.content_sha256 }, cards, indexes, ai, knowledge, weighting });
-    }
+    // Liveness and the deployed version only, with no D1 read (2026-12-02): the platform drift detector probes /health
+    // under a timeout, and its five D1 queries made it time out under D1 latency. The counts moved to /status.
+    if (url.pathname === "/" || url.pathname === "/health") return json(healthBody(env));
+    if (url.pathname === "/status") return json(await statusBody(env));
     if (url.pathname === "/canon") return json({ ...canonInfo(), doctrine: CANON.doctrine.rules });
     // The same read-only overview as AetherReader.overview(), for the Cerebrum Console's Knowledge page
     // (owner 2026-11-10). workers_dev is off and there is no route, so only a Service Binding reaches it.
     if (url.pathname === "/v1/overview") return json(await aetherOverview(env));
-    return json({ error: "not_found", endpoints: ["GET /health", "GET /canon", "GET /v1/overview", "RPC KnowledgeIngress", "RPC AetherReader", "RPC OrganismDna"] }, 404);
+    return json({ error: "not_found", endpoints: ["GET /health", "GET /status", "GET /canon", "GET /v1/overview", "RPC KnowledgeIngress", "RPC AetherReader", "RPC OrganismDna"] }, 404);
   },
 
   /**

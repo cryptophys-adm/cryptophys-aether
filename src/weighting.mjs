@@ -189,7 +189,7 @@ export async function latestWeightingReport(db, timeframe = "60") {
   try { return { report: JSON.parse(row.report_json), received_at: row.received_at }; } catch { return null; }
 }
 
-/** The latest report of every timeframe (for /health). */
+/** The latest report of every timeframe (for /status; on /health until 2026-12-02). */
 export async function weightingReports(db) {
   await ensureSchema(db);
   const rows = (await db.prepare("SELECT timeframe, report_json, received_at FROM weighting_reports_tf ORDER BY timeframe").all()).results || [];

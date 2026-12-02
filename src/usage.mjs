@@ -1,6 +1,6 @@
 // Aether's Workers AI metering (owner 2026-11-14: "learning tidak boleh dibatasi siapa pun, itu adalah mandat
 // tertinggi"). Every Workers AI request is counted per UTC day in D1 (table ai_usage, shared by every isolate)
-// so the cost stays visible on /health, the Aether page and the sync checks. It is a meter, not a budget:
+// so the cost stays visible on /status, the Aether page and the sync checks. It is a meter, not a budget:
 // nothing here refuses, defers or queues a request. (Until 2026-11-14 a daily limit, AI_DAILY_LIMIT, refused
 // embeddings past 60 requests a day; the owner's mandate removed it.)
 export const USAGE_TABLE = "ai_usage";

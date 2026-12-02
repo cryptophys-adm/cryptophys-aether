@@ -109,7 +109,7 @@
           "name": "default",
           "kind": "fetch",
           "methods": ["GET", "HEAD"],
-          "paths": ["/", "/health", "/canon", "/v1/overview"],
+          "paths": ["/", "/health", "/status", "/canon", "/v1/overview"],
           "callers": [
             { "service": "cryptophys-console", "binding": "AETHER", "use": "GET /v1/overview" },
             { "service": "cryptophys-drift-detector", "binding": "EXT_AETHER", "use": "GET /health" }
@@ -146,7 +146,8 @@
         }
       ],
       "bindings": [
-        { "binding": "AETHER_DB", "type": "d1", "database_name": "aether-knowledge" },
+        { "binding": "AETHER_DB", "type": "d1", "database_name": "aether-knowledge", "database_id": "47f4462a-1871-4d1a-a74c-d265cf241c37" },
+        { "binding": "CF_VERSION_METADATA", "type": "version_metadata" },
         { "binding": "CANON_INDEX", "type": "vectorize", "index_name": "aether-canon" },
         { "binding": "MARKET_INDEX", "type": "vectorize", "index_name": "aether-market" },
         { "binding": "AI", "type": "ai" },
@@ -166,7 +167,7 @@
           {
             "binding": "AETHER_DB",
             "database_name": "aether-knowledge",
-            "provisioned_by": "wrangler automatic resource provisioning (no database_id in wrangler.jsonc)",
+            "database_id": "47f4462a-1871-4d1a-a74c-d265cf241c37", "provisioned_by": "wrangler automatic resource provisioning on 2026-11-07; pinned by database_id in wrangler.jsonc since 2026-12-02",
             "schema": "runtime (CREATE TABLE IF NOT EXISTS in src/)",
             "tables": ["aether_meta", "ai_usage", "canon_vectors", "correction_conversions", "council_proposals", "council_sessions", "decision_cards", "doctrine_applied", "doctrine_facts", "execution_reports", "ingest_log", "knowledge_items", "lens_reports", "model_reports", "owner_amendment_requests", "research_registry_events", "weighting_reports", "weighting_reports_tf"]
           }

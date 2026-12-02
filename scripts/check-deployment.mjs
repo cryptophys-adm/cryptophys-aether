@@ -1,16 +1,30 @@
 // Post-deploy check (deploy.yml). Aether has no public URL since 2026-11-09 (workers_dev false), so the
 // check reads the Cloudflare API instead of /health: the active deployment serves 100 % of traffic with
-// the version this run deployed (created after the deploy step began; Wrangler 4.45's deploy takes no
-// --tag, so a tag is compared only when one is set), and workers.dev stays off. The runtime view
+// the version this run deployed (since 2026-12-02 its workers/tag annotation equals this commit's 12-character sha,
+// COMMIT_TAG; without a tag on either side, created after the deploy step began), its AETHER_DB binds the pinned
+// aether-knowledge database (AETHER_DB_ID), and workers.dev stays off. The runtime view
 // (canon, cards, weighting) is on the Nexus Aether page. Reads only; prints no secret.
 //   env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DEPLOY_STARTED_MS (when the deploy step started),
 //        optional COMMIT_TAG (compared with the version's workers/tag annotation when both exist)
 
 const SCRIPT = "cryptophys-aether";
+/** The D1 database the Worker must bind (wrangler.jsonc, pinned 2026-12-02): aether-knowledge, never a new empty one. */
+export const AETHER_DB_ID = "47f4462a-1871-4d1a-a74c-d265cf241c37";
+
+/** Pure: the AETHER_DB binding's database id in a version as the Cloudflare API reports it, or null. */
+export function d1BindingId(version, binding = "AETHER_DB") {
+  const list = version?.resources?.bindings ?? version?.bindings ?? [];
+  const b = (Array.isArray(list) ? list : []).find((x) => x?.name === binding && x?.type === "d1");
+  return b ? (b.id ?? b.database_id ?? null) : null;
+}
 
 /** Pure: the problems of the deployment the API reports (empty when it is this commit's). */
-export function deploymentProblems({ deployment, version, subdomain, tag, startedMs }) {
+export function deploymentProblems({ deployment, version, subdomain, tag, startedMs, d1Id = AETHER_DB_ID }) {
   const out = [];
+  if (version) {
+    const bound = d1BindingId(version);
+    if (bound !== d1Id) out.push(`AETHER_DB binds ${bound ?? "no database"}, not aether-knowledge ${d1Id}`);
+  }
   const versions = deployment?.versions || [];
   if (!deployment) out.push("no active deployment");
   else if (versions.length !== 1 || versions[0].percentage !== 100) out.push(`traffic split ${JSON.stringify(versions.map((v) => [v.version_id, v.percentage]))}`);
